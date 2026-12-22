@@ -110,11 +110,52 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--n
 .hidden{display:none!important}
 .hidden{display:none!important}
 .hidden{display:none!important}
+
+[hidden]{display:none!important}
+.auth-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(135deg,var(--navy) 0%,#13294b 100%)}
+.auth-card{width:100%;max-width:400px;background:#fff;border-radius:16px;padding:32px 28px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.auth-logo{font-size:26px;font-weight:800;color:var(--navy);letter-spacing:-.3px}
+.auth-sub{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:1.5px;margin:2px 0 22px}
+.auth-tabs{display:flex;background:var(--lgr);border-radius:10px;padding:4px;margin-bottom:18px}
+.auth-tab{flex:1;border:0;background:transparent;padding:8px;border-radius:8px;font:600 13px inherit;font-family:inherit;color:var(--mu);cursor:pointer}
+.auth-tab.on{background:#fff;color:var(--bl);box-shadow:var(--ss)}
+.auth-card label{display:block;font-size:12px;font-weight:600;color:var(--navy);margin:12px 0 5px}
+.auth-card input{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:9px;font:14px inherit;font-family:inherit;outline:none}
+.auth-card input:focus{border-color:var(--lbl);box-shadow:0 0 0 3px var(--blll)}
+.auth-btn{width:100%;margin-top:18px;padding:11px;border:0;border-radius:10px;background:var(--bl);color:#fff;font:700 14px inherit;font-family:inherit;cursor:pointer}
+.auth-btn:disabled{opacity:.6;cursor:wait}
+.auth-msg{margin-top:14px;font-size:13px;padding:9px 12px;border-radius:9px}
+.auth-msg.err{background:#fef2f2;color:#b91c1c}.auth-msg.ok{background:#f0fdf4;color:#166534}
+.auth-link{display:block;margin-top:12px;text-align:center;font-size:12px;color:var(--bl);background:none;border:0;cursor:pointer;font-family:inherit}
+.auth-load{min-height:100vh;display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:14px}
 </style>
 </head>
 <body>
 
-<div class="app">
+<div id="auth-loading" class="auth-load">Carregando…</div>
+<div id="auth-screen" class="auth-wrap" hidden>
+  <form class="auth-card" id="auth-form" novalidate>
+    <div class="auth-logo">nutri<span style="color:#0ab2a8">pro</span></div>
+    <div class="auth-sub">Portal Nutricional</div>
+    <div class="auth-tabs">
+      <button type="button" class="auth-tab on" data-mode="login">Entrar</button>
+      <button type="button" class="auth-tab" data-mode="signup">Criar conta</button>
+    </div>
+    <label for="auth-email">E-mail</label>
+    <input id="auth-email" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
+    <label for="auth-pass">Senha</label>
+    <input id="auth-pass" type="password" autocomplete="current-password" required minlength="6" placeholder="Mínimo 6 caracteres">
+    <div id="auth-pass2-wrap" hidden>
+      <label for="auth-pass2">Confirmar senha</label>
+      <input id="auth-pass2" type="password" autocomplete="new-password" placeholder="Repita a senha">
+    </div>
+    <button class="auth-btn" id="auth-submit" type="submit">Entrar</button>
+    <button class="auth-link" id="auth-forgot" type="button">Esqueci minha senha</button>
+    <div id="auth-msg" class="auth-msg" hidden role="alert"></div>
+  </form>
+</div>
+
+<div class="app" id="app-root" hidden>
   <div class="sidebar">
     <div class="logo">
       <div class="logo-main">nutri<span style="color:#0ab2a8">pro</span></div>
@@ -127,6 +168,8 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--n
       <div class="ni" data-page="tabela" onclick="go('tabela')"><span class="ni-ic">🔬</span>Tabela TACO</div>
     </nav>
     <div style="padding:14px;border-top:1px solid rgba(255,255,255,.08)">
+      <div id="user-email" title="" style="font-size:11px;color:#94a3b8;margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+      <button id="btn-logout" class="ni" style="width:100%;border:1px solid rgba(255,255,255,.12);background:transparent;margin:0 0 10px;justify-content:center"><span class="ni-ic">🚪</span>Sair</button>
       <div style="font-size:10px;color:#475569">NutriPro v5.0 · TACO 4ª ed. UNICAMP</div>
     </div>
   </div>
@@ -1384,7 +1427,6 @@ var FATS={'Sedentário':1.2,'Levemente ativo':1.375,'Ativo':1.55,'Muito ativo':1
 
 // ─── Global state ────────────────────────────────────────────
 var PATIENTS=[];
-try{var _sv=JSON.parse(localStorage.getItem('nutripro_v5')||'null');if(_sv&&Array.isArray(_sv.PATIENTS))PATIENTS=_sv.PATIENTS;}catch(e){}
 var CONSULT={
   patId:null, step:1,
   anm:{
@@ -1749,7 +1791,7 @@ function save(){
   consulta.resumo=gerarResumoTexto(a,CONSULT.plan,_dataFmt);
   consulta.dataFmt=_dataFmt;
   // Update PATIENTS
-  try{localStorage.setItem('nutripro_v5',JSON.stringify({ts:new Date().toISOString(),PATIENTS:PATIENTS}));}catch(e){}
+  persistPatients();
   toast('Consulta salva!','🎉');
   setTimeout(function(){go('pacientes');},1200);
 }
@@ -3546,6 +3588,7 @@ document.addEventListener('click', function(e){
 var CUR_PAGE='pacientes';
 
 function go(page){
+  if(!window.NUTRI_USER)return; // rota protegida: exige login
   CUR_PAGE=page;
   document.querySelectorAll('.ni').forEach(function(el){
     el.classList.toggle('active',el.dataset.page===page);
@@ -3640,7 +3683,7 @@ function excluirPaciente(id) {
 
 function confirmarExclusao(id) {
   PATIENTS = PATIENTS.filter(function(p){ return p.id !== id; });
-  try { localStorage.setItem('nutripro_v5', JSON.stringify({ts: new Date().toISOString(), PATIENTS: PATIENTS})); } catch(e) {}
+  persistPatients();
   toast('Paciente excluído.', '🗑️');
   go('pacientes');
 }
@@ -7616,8 +7659,26 @@ function refreshTabelaTACO() {
     '</table></div>';
 }
 
-document.addEventListener('DOMContentLoaded',function(){go('pacientes');});
-if(document.readyState!=='loading')go('pacientes');
+// ── Auth/Cloud glue (preenchido por src/main.js depois do login) ──
+window.NUTRI_USER=null;
+function persistPatients(){
+  if(!window.NUTRI_USER)return;
+  try{window.NutriCloud&&window.NutriCloud.save(PATIENTS);}catch(e){console.error(e);}
+}
+window.NutriApp={
+  start:function(user,patients){
+    window.NUTRI_USER=user;
+    PATIENTS=Array.isArray(patients)?patients:[];
+    CONSULT.patId=null;CONSULT.step=1;CONSULT._patSearch='';
+    go('pacientes');
+  },
+  stop:function(){
+    window.NUTRI_USER=null;PATIENTS=[];
+    CONSULT.patId=null;CONSULT.step=1;
+    var m=document.getElementById('main');if(m)m.innerHTML='';
+  }
+};
 </script>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>
